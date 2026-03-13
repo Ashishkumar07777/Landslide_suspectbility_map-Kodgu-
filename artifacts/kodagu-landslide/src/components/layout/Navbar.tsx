@@ -62,9 +62,12 @@ export function Navbar() {
             </div>
 
             <div className="hidden md:flex items-center gap-4">
-              <div className="flex items-center gap-3 px-3 py-1.5 rounded-full border border-white/10 bg-black/20">
-                <div className="w-2 h-2 rounded-full bg-primary animate-pulse" />
+              <div className="flex items-center gap-2 px-3 py-1.5 rounded-full border border-white/10 bg-black/20">
+                <div className={`w-2 h-2 rounded-full animate-pulse ${(user as any).role === 'official' ? 'bg-amber-400' : 'bg-primary'}`} />
                 <span className="text-xs font-medium text-muted-foreground">{user.name}</span>
+                {(user as any).role === 'official' && (
+                  <span className="text-xs font-bold text-amber-400 border border-amber-400/30 bg-amber-400/10 px-1.5 py-0.5 rounded-md">OFFICIAL</span>
+                )}
               </div>
               <button
                 onClick={() => logout()}

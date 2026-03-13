@@ -6,21 +6,29 @@ import { useLocation } from "wouter";
 import { useEffect } from "react";
 import { Loader2 } from "lucide-react";
 
-export function AppLayout({ children }: { children: ReactNode }) {
-  const [location, setLocation] = useLocation();
+interface AppLayoutProps {
+  children: ReactNode;
+  loginPaths?: string[];
+}
+
+export function AppLayout({ children, loginPaths = ["/login"] }: AppLayoutProps) {
+  const [location] = useLocation();
+  const isLoginPage = loginPaths.some((p) => location === p);
+
   const { data: user, isLoading, isError } = useGetCurrentUser({
     query: {
       retry: false,
+      staleTime: 30000,
     }
   });
 
   useEffect(() => {
-    if (isError && location !== '/login') {
-      setLocation("/login");
+    if (!isLoading && isError && !isLoginPage) {
+      window.location.href = "/login";
     }
-  }, [isError, location, setLocation]);
+  }, [isLoading, isError, isLoginPage]);
 
-  if (isLoading) {
+  if (isLoading && !isLoginPage) {
     return (
       <div className="min-h-screen bg-background flex flex-col items-center justify-center text-primary">
         <div className="relative flex items-center justify-center">
@@ -33,22 +41,22 @@ export function AppLayout({ children }: { children: ReactNode }) {
     );
   }
 
-  if (isError && location !== '/login') {
-    return null; // Will redirect
+  if (!isLoading && isError && !isLoginPage) {
+    return null;
   }
 
   return (
     <div className="min-h-screen bg-background flex flex-col relative overflow-hidden">
-      {/* Background ambient light */}
       <div className="absolute top-[-20%] left-[-10%] w-[50%] h-[50%] rounded-full bg-primary/5 blur-[120px] pointer-events-none" />
       <div className="absolute bottom-[-20%] right-[-10%] w-[50%] h-[50%] rounded-full bg-accent/5 blur-[120px] pointer-events-none" />
-      
-      {location !== '/login' && <Navbar />}
+
+      {!isLoginPage && user && <Navbar />}
       <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 z-10">
         <motion.div
+          key={location}
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.4 }}
+          transition={{ duration: 0.35 }}
           className="h-full"
         >
           {children}

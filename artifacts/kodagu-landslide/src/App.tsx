@@ -3,24 +3,26 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
-// Pages
 import Dashboard from "./pages/Dashboard";
-import Login from "./pages/Login";
+import UserLogin from "./pages/UserLogin";
+import OfficialLogin from "./pages/OfficialLogin";
 import MapPage from "./pages/MapPage";
 import Upload from "./pages/Upload";
 import Alerts from "./pages/Alerts";
 import NotFound from "./pages/not-found";
 
-// Layout
 import { AppLayout } from "./components/layout/AppLayout";
 
 const queryClient = new QueryClient();
 
+const LOGIN_PATHS = ["/login", "/official-login"];
+
 function Router() {
   return (
-    <AppLayout>
+    <AppLayout loginPaths={LOGIN_PATHS}>
       <Switch>
-        <Route path="/login" component={Login} />
+        <Route path="/login" component={UserLogin} />
+        <Route path="/official-login" component={OfficialLogin} />
         <Route path="/" component={Dashboard} />
         <Route path="/map" component={MapPage} />
         <Route path="/upload" component={Upload} />
