@@ -1,5 +1,5 @@
 import { useGetLandslideAlerts, useGetCurrentWeather, useGetLandslideHistory } from "@workspace/api-client-react";
-import { AlertTriangle, CloudRain, Droplets, Wind, Map, ShieldAlert, Thermometer, CloudLightning, ArrowRight } from "lucide-react";
+import { Activity, AlertTriangle, CloudRain, Droplets, Wind, Map, ShieldAlert, Thermometer, CloudLightning, ArrowRight } from "lucide-react";
 import { Link } from "wouter";
 import { cn, getRiskColor } from "@/lib/utils";
 import { format } from "date-fns";
