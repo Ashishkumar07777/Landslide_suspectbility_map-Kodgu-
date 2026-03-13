@@ -1,0 +1,120 @@
+@import url('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Manrope:wght@400;500;600;700&display=swap');
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: 'Manrope', sans-serif;
+  --font-display: 'Bricolage Grotesque', sans-serif;
+
+  --color-background: hsl(var(--background));
+  --color-foreground: hsl(var(--foreground));
+  --color-card: hsl(var(--card));
+  --color-card-foreground: hsl(var(--card-foreground));
+  --color-popover: hsl(var(--popover));
+  --color-popover-foreground: hsl(var(--popover-foreground));
+  --color-primary: hsl(var(--primary));
+  --color-primary-foreground: hsl(var(--primary-foreground));
+  --color-secondary: hsl(var(--secondary));
+  --color-secondary-foreground: hsl(var(--secondary-foreground));
+  --color-muted: hsl(var(--muted));
+  --color-muted-foreground: hsl(var(--muted-foreground));
+  --color-accent: hsl(var(--accent));
+  --color-accent-foreground: hsl(var(--accent-foreground));
+  --color-destructive: hsl(var(--destructive));
+  --color-destructive-foreground: hsl(var(--destructive-foreground));
+  --color-warning: hsl(var(--warning));
+  --color-warning-foreground: hsl(var(--warning-foreground));
+  --color-safe: hsl(var(--safe));
+  --color-safe-foreground: hsl(var(--safe-foreground));
+  --color-border: hsl(var(--border));
+  --color-input: hsl(var(--input));
+  --color-ring: hsl(var(--ring));
+}
+
+:root {
+  /* Dark Emergency Tech Theme */
+  --background: 150 15% 4%;
+  --foreground: 150 10% 95%;
+
+  --card: 150 15% 8%;
+  --card-foreground: 150 10% 95%;
+
+  --popover: 150 20% 6%;
+  --popover-foreground: 150 10% 95%;
+
+  --primary: 165 85% 45%;
+  --primary-foreground: 150 20% 5%;
+
+  --secondary: 150 15% 15%;
+  --secondary-foreground: 150 10% 95%;
+
+  --muted: 150 15% 15%;
+  --muted-foreground: 150 10% 65%;
+
+  --accent: 180 80% 30%;
+  --accent-foreground: 150 10% 95%;
+
+  --destructive: 0 84% 60%;
+  --destructive-foreground: 0 0% 100%;
+
+  --warning: 35 92% 55%;
+  --warning-foreground: 35 92% 10%;
+
+  --safe: 142 71% 45%;
+  --safe-foreground: 142 71% 10%;
+
+  --border: 150 15% 18%;
+  --input: 150 15% 18%;
+  --ring: 165 85% 45%;
+  
+  --radius: 0.75rem;
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground antialiased selection:bg-primary/30 selection:text-primary-foreground;
+    font-family: var(--font-sans);
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    font-family: var(--font-display);
+    @apply font-bold tracking-tight;
+  }
+}
+
+/* Map Overrides */
+.leaflet-container {
+  @apply rounded-xl border border-white/10 z-0 bg-background/50;
+  font-family: var(--font-sans);
+}
+
+.leaflet-popup-content-wrapper {
+  @apply bg-card text-foreground rounded-xl border border-white/10 shadow-2xl;
+}
+.leaflet-popup-tip {
+  @apply bg-card border border-white/10;
+}
+
+/* Glassmorphism utilities */
+.glass-panel {
+  @apply bg-card/60 backdrop-blur-xl border border-white/10 shadow-2xl shadow-black/50;
+}
+
+/* Custom scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: hsl(var(--background));
+}
+::-webkit-scrollbar-thumb {
+  background: hsl(var(--border));
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: hsl(var(--muted-foreground));
+}

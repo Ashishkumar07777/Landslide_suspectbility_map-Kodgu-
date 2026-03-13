@@ -1,0 +1,21 @@
+packages:
+  "react-leaflet": "Map rendering and interactive components"
+  "leaflet": "Core map library"
+  "@types/leaflet": "TypeScript definitions for leaflet"
+  "framer-motion": "Page transitions and micro-interactions"
+  "date-fns": "Date formatting and manipulation"
+  "lucide-react": "High quality SVG icons"
+  "clsx": "Utility for constructing className strings conditionally"
+  "tailwind-merge": "Utility function to efficiently merge Tailwind CSS classes"
+
+images:
+  - path: "artifacts/kodagu-landslide/public/images/topo-bg.png"
+    description: "Dark, abstract topographic map lines glowing subtly in deep emerald green and teal, tech emergency radar style, highly detailed, moody lighting"
+    aspect_ratio: "16:9"
+  - path: "artifacts/kodagu-landslide/public/images/auth-bg.png"
+    description: "Dramatic dark moody landscape of misty mountains in Kodagu with subtle high-tech grid overlays and a faint warning glow, cinematic"
+    aspect_ratio: "9:16"
+
+notes:
+  - "Assuming @workspace/api-client-react exports all generated hooks and types"
+  - "Leaflet CSS must be imported for map to render properly"

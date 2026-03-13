@@ -1,22 +1,28 @@
 openapi: 3.1.0
 info:
-  # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: Kodagu Landslide Early Warning System API
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: auth
+    description: Authentication
+  - name: landslide
+    description: Landslide data and predictions
+  - name: weather
+    description: Weather information
+  - name: alerts
+    description: Early warning alerts
 paths:
   /healthz:
     get:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -24,6 +30,208 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /auth/register:
+    post:
+      operationId: registerUser
+      tags: [auth]
+      summary: Register a new user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterRequest"
+      responses:
+        "201":
+          description: User registered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /auth/login:
+    post:
+      operationId: loginUser
+      tags: [auth]
+      summary: Login user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: Logged in
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+        "401":
+          description: Invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /auth/logout:
+    post:
+      operationId: logoutUser
+      tags: [auth]
+      summary: Logout user
+      responses:
+        "200":
+          description: Logged out
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+
+  /auth/me:
+    get:
+      operationId: getCurrentUser
+      tags: [auth]
+      summary: Get current user
+      responses:
+        "200":
+          description: Current user info
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "401":
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /landslide/susceptibility:
+    get:
+      operationId: getLandslideSusceptibility
+      tags: [landslide]
+      summary: Get landslide susceptibility data points
+      parameters:
+        - name: lat
+          in: query
+          schema:
+            type: number
+        - name: lng
+          in: query
+          schema:
+            type: number
+        - name: radius
+          in: query
+          schema:
+            type: number
+            description: Radius in km
+      responses:
+        "200":
+          description: Susceptibility data
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SusceptibilityPoint"
+
+  /landslide/predict:
+    post:
+      operationId: predictLandslide
+      tags: [landslide]
+      summary: Predict landslide risk from uploaded image and location data
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                image:
+                  type: string
+                  format: binary
+                latitude:
+                  type: number
+                longitude:
+                  type: number
+                elevation:
+                  type: number
+                rainfall:
+                  type: number
+      responses:
+        "200":
+          description: Prediction result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PredictionResult"
+
+  /landslide/alerts:
+    get:
+      operationId: getLandslideAlerts
+      tags: [alerts]
+      summary: Get current landslide alerts for a location
+      parameters:
+        - name: lat
+          in: query
+          schema:
+            type: number
+        - name: lng
+          in: query
+          schema:
+            type: number
+      responses:
+        "200":
+          description: Current alerts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AlertsResponse"
+
+  /weather/current:
+    get:
+      operationId: getCurrentWeather
+      tags: [weather]
+      summary: Get current weather for Kodagu region
+      parameters:
+        - name: lat
+          in: query
+          schema:
+            type: number
+        - name: lng
+          in: query
+          schema:
+            type: number
+      responses:
+        "200":
+          description: Weather data
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WeatherData"
+
+  /landslide/history:
+    get:
+      operationId: getLandslideHistory
+      tags: [landslide]
+      summary: Get historical landslide events
+      responses:
+        "200":
+          description: Historical events
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/HistoricalEvent"
+
 components:
   schemas:
     HealthStatus:
@@ -34,3 +242,231 @@ components:
       required:
         - status
 
+    RegisterRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+        phone:
+          type: string
+        location:
+          type: string
+      required:
+        - name
+        - email
+        - password
+
+    LoginRequest:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+      required:
+        - email
+        - password
+
+    AuthResponse:
+      type: object
+      properties:
+        user:
+          $ref: "#/components/schemas/User"
+        message:
+          type: string
+      required:
+        - user
+        - message
+
+    User:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        email:
+          type: string
+        phone:
+          type: string
+        location:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - name
+        - email
+
+    MessageResponse:
+      type: object
+      properties:
+        message:
+          type: string
+      required:
+        - message
+
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+      required:
+        - error
+
+    SusceptibilityPoint:
+      type: object
+      properties:
+        latitude:
+          type: number
+        longitude:
+          type: number
+        elevation:
+          type: number
+        riskLevel:
+          type: string
+          enum: [low, moderate, high, very_high]
+        riskScore:
+          type: number
+        roadType:
+          type: string
+        landUse:
+          type: string
+        lithology:
+          type: string
+        geomorphology:
+          type: string
+      required:
+        - latitude
+        - longitude
+        - riskLevel
+        - riskScore
+
+    PredictionResult:
+      type: object
+      properties:
+        riskLevel:
+          type: string
+          enum: [low, moderate, high, critical]
+        riskScore:
+          type: number
+        confidence:
+          type: number
+        factors:
+          type: array
+          items:
+            type: string
+        recommendation:
+          type: string
+        immediateAction:
+          type: boolean
+      required:
+        - riskLevel
+        - riskScore
+        - confidence
+        - recommendation
+        - immediateAction
+
+    AlertsResponse:
+      type: object
+      properties:
+        alertLevel:
+          type: string
+          enum: [green, yellow, orange, red]
+        message:
+          type: string
+        issuedAt:
+          type: string
+          format: date-time
+        validUntil:
+          type: string
+          format: date-time
+        affectedAreas:
+          type: array
+          items:
+            type: string
+        rainfall24h:
+          type: number
+        rainfall72h:
+          type: number
+        soilMoisture:
+          type: number
+        recommendations:
+          type: array
+          items:
+            type: string
+      required:
+        - alertLevel
+        - message
+        - issuedAt
+        - affectedAreas
+        - recommendations
+
+    WeatherData:
+      type: object
+      properties:
+        temperature:
+          type: number
+        humidity:
+          type: number
+        rainfall:
+          type: number
+        rainfall24h:
+          type: number
+        windSpeed:
+          type: number
+        windDirection:
+          type: string
+        condition:
+          type: string
+        pressure:
+          type: number
+        visibility:
+          type: number
+        uvIndex:
+          type: number
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+        - temperature
+        - humidity
+        - rainfall
+        - condition
+        - updatedAt
+
+    HistoricalEvent:
+      type: object
+      properties:
+        id:
+          type: integer
+        latitude:
+          type: number
+        longitude:
+          type: number
+        date:
+          type: string
+          format: date-time
+        severity:
+          type: string
+          enum: [minor, moderate, major, catastrophic]
+        casualties:
+          type: integer
+        area:
+          type: string
+        description:
+          type: string
+      required:
+        - id
+        - latitude
+        - longitude
+        - date
+        - severity
+        - area
