@@ -1,8 +1,44 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { Link } from "wouter";
-import { Shield, ArrowRight, Loader2, Mail, Lock, User, Building2, BadgeCheck, Eye, EyeOff, X } from "lucide-react";
+import { Shield, ArrowRight, Loader2, Mail, Lock, User, Building2, BadgeCheck, Eye, EyeOff, X, CheckCircle2 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { cn } from "@/lib/utils";
+
+function OTPInput({ onComplete }: { onComplete: (otp: string) => void }) {
+  const [digits, setDigits] = useState(["", "", "", "", "", ""]);
+  const refs = [useRef<HTMLInputElement>(null), useRef<HTMLInputElement>(null), useRef<HTMLInputElement>(null), useRef<HTMLInputElement>(null), useRef<HTMLInputElement>(null), useRef<HTMLInputElement>(null)];
+  const handleChange = (i: number, val: string) => {
+    const v = val.replace(/\D/g, "").slice(-1);
+    const next = [...digits]; next[i] = v; setDigits(next);
+    if (v && i < 5) refs[i + 1].current?.focus();
+    if (next.every(d => d)) onComplete(next.join(""));
+  };
+  const handleKey = (i: number, e: React.KeyboardEvent) => { if (e.key === "Backspace" && !digits[i] && i > 0) refs[i - 1].current?.focus(); };
+  const handlePaste = (e: React.ClipboardEvent) => {
+    const text = e.clipboardData.getData("text").replace(/\D/g, "").slice(0, 6);
+    if (text.length === 6) { setDigits(text.split("")); refs[5].current?.focus(); onComplete(text); }
+    e.preventDefault();
+  };
+  return (
+    <div className="flex gap-2 justify-center" onPaste={handlePaste}>
+      {digits.map((d, i) => (
+        <input key={i} ref={refs[i]} value={d} onChange={(e) => handleChange(i, e.target.value)} onKeyDown={(e) => handleKey(i, e)} maxLength={1} inputMode="numeric"
+          className="w-10 h-12 text-center text-lg font-bold bg-black/30 border border-amber-500/30 rounded-xl text-white focus:outline-none focus:ring-2 focus:ring-amber-500/60 focus:border-amber-500 transition-all" />
+      ))}
+    </div>
+  );
+}
+
+type VerifyState = "idle" | "sending" | "sent" | "verified";
+
+async function sendOTP(type: "email" | "phone", value: string, name?: string) {
+  const res = await fetch("/api/auth/send-otp", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type, value, name }) });
+  return res.json();
+}
+async function verifyOTP(type: "email" | "phone", value: string, otp: string) {
+  const res = await fetch("/api/auth/verify-otp", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type, value, otp }) });
+  return { ok: res.ok, data: await res.json() };
+}
 
 type Tab = "login" | "register";
 
@@ -42,6 +78,26 @@ export default function OfficialLogin() {
   const [regPassword, setRegPassword] = useState("");
   const [department, setDepartment] = useState("");
   const [employeeId, setEmployeeId] = useState("");
+
+  const [emailVerify, setEmailVerify] = useState<VerifyState>("idle");
+  const [emailOtpError, setEmailOtpError] = useState("");
+  const [devEmailOtp, setDevEmailOtp] = useState("");
+
+  const handleSendEmailOTP = async () => {
+    setEmailOtpError("");
+    if (!regEmail || !validateEmail(regEmail)) return setEmailOtpError("Enter a valid email first");
+    setEmailVerify("sending");
+    const data = await sendOTP("email", regEmail, name);
+    if (data.error) { setEmailOtpError(data.error); setEmailVerify("idle"); }
+    else { setEmailVerify("sent"); if (data.devOtp) setDevEmailOtp(data.devOtp); }
+  };
+
+  const handleVerifyEmailOTP = async (otp: string) => {
+    setEmailOtpError("");
+    const { ok, data } = await verifyOTP("email", regEmail, otp);
+    if (!ok) setEmailOtpError(data.error || "Invalid code");
+    else setEmailVerify("verified");
+  };
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();

@@ -1,7 +1,8 @@
 import { Router, type IRouter } from "express";
 import { db, usersTable } from "@workspace/db";
-import { eq, or } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import crypto from "crypto";
+import { verifiedStore } from "./otp.js";
 
 const router: IRouter = Router();
 
@@ -56,16 +57,27 @@ router.post("/register", async (req, res) => {
       }
     }
 
+    const normalizedEmail = email.trim().toLowerCase();
+    const normalizedPhone = phone ? normalizePhone(phone) : null;
+
+    const emailKey = `email:${normalizedEmail}`;
+    const phoneKey = normalizedPhone ? `phone:${normalizedPhone}` : null;
+
+    const emailVerified = !!(verifiedStore.get(emailKey) && verifiedStore.get(emailKey)! > Date.now());
+    const phoneVerified = !!(phoneKey && verifiedStore.get(phoneKey) && verifiedStore.get(phoneKey)! > Date.now());
+
     const passwordHash = hashPassword(password);
     const [user] = await db.insert(usersTable).values({
       name,
-      email,
+      email: normalizedEmail,
       passwordHash,
-      phone: phone ? normalizePhone(phone) : null,
+      phone: normalizedPhone,
       location: location || null,
       role: role || "user",
       department: department || null,
       employeeId: employeeId || null,
+      emailVerified,
+      phoneVerified,
     }).returning();
 
     res.cookie("userId", String(user.id), { httpOnly: true, maxAge: 7 * 24 * 60 * 60 * 1000 });
