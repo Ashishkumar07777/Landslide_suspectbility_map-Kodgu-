@@ -78,6 +78,18 @@ const ICONS: Record<string, L.DivIcon> = {
   very_high: buildDotIcon("very_high"),
 };
 
+// ── Point-in-polygon (ray casting) ────────────────────────────
+function pointInPolygon(lat: number, lng: number, polygon: [number, number][]): boolean {
+  let inside = false;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const [yi, xi] = polygon[i];
+    const [yj, xj] = polygon[j];
+    const intersect = yi > lat !== yj > lat && lng < ((xj - xi) * (lat - yi)) / (yj - yi) + xi;
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
 // ── Re-center helper ──────────────────────────────────────────
 function MapCenter({ center }: { center: [number, number] }) {
   const map = useMap();
@@ -119,14 +131,21 @@ export default function MapPage() {
     setRefreshKey((k) => k + 1);
   }, [refetch]);
 
-  const filteredPoints = points?.filter((p) => filterRisk === "all" || p.riskLevel === filterRisk) ?? [];
+  const filteredPoints = (points ?? []).filter(
+    (p) =>
+      pointInPolygon(p.latitude, p.longitude, KODAGU_BOUNDARY) &&
+      (filterRisk === "all" || p.riskLevel === filterRisk)
+  );
 
+  const boundaryPoints = (points ?? []).filter((p) =>
+    pointInPolygon(p.latitude, p.longitude, KODAGU_BOUNDARY)
+  );
   const counts = {
-    all:       points?.length ?? 0,
-    low:       points?.filter((p) => p.riskLevel === "low").length ?? 0,
-    moderate:  points?.filter((p) => p.riskLevel === "moderate").length ?? 0,
-    high:      points?.filter((p) => p.riskLevel === "high").length ?? 0,
-    very_high: points?.filter((p) => p.riskLevel === "very_high").length ?? 0,
+    all:       boundaryPoints.length,
+    low:       boundaryPoints.filter((p) => p.riskLevel === "low").length,
+    moderate:  boundaryPoints.filter((p) => p.riskLevel === "moderate").length,
+    high:      boundaryPoints.filter((p) => p.riskLevel === "high").length,
+    very_high: boundaryPoints.filter((p) => p.riskLevel === "very_high").length,
   };
 
   const liveLabel = secondsAgo < 5 ? "Just updated" : secondsAgo < 60 ? `${secondsAgo}s ago` : `${Math.floor(secondsAgo / 60)}m ago`;
