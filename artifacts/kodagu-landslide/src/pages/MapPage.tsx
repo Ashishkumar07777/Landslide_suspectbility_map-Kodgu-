@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
-import { MapContainer, TileLayer, Marker, Popup, ZoomControl, Rectangle, useMap } from "react-leaflet";
+import { MapContainer, TileLayer, Marker, Popup, ZoomControl, Polygon, useMap } from "react-leaflet";
 import L from "leaflet";
 import { useGetLandslideSusceptibility } from "@workspace/api-client-react";
 import { Navigation, RefreshCw, Radio } from "lucide-react";
@@ -14,9 +14,25 @@ const RISK_LEVELS = [
   { id: "very_high", label: "Critical", color: "#ef4444" },
 ];
 
-const KODAGU_BOUNDS: [[number, number], [number, number]] = [
-  [11.93, 75.52],
-  [12.68, 76.12],
+// Approximate Kodagu district boundary polygon (lat, lng pairs clockwise)
+const KODAGU_BOUNDARY: [number, number][] = [
+  [12.64, 75.80],  // North - Somwarpet
+  [12.68, 75.92],  // North
+  [12.60, 76.05],  // Northeast
+  [12.52, 76.12],  // Northeast
+  [12.42, 76.10],  // East
+  [12.30, 76.08],  // East
+  [12.18, 76.05],  // East - Virajpet
+  [12.08, 75.98],  // Southeast
+  [11.98, 75.92],  // South
+  [11.93, 75.82],  // South tip
+  [11.96, 75.68],  // Southwest
+  [12.02, 75.58],  // West
+  [12.15, 75.52],  // West
+  [12.28, 75.52],  // West
+  [12.40, 75.56],  // Northwest
+  [12.52, 75.60],  // Northwest - Somwarpet
+  [12.64, 75.80],  // back to north
 ];
 
 const DOT_CONFIG: Record<string, { size: number; pulse: boolean; rings: number }> = {
@@ -186,10 +202,10 @@ export default function MapPage() {
           />
           <ZoomControl position="bottomright" />
 
-          {/* Kodagu district outline */}
-          <Rectangle
-            bounds={KODAGU_BOUNDS}
-            pathOptions={{ color: "#10b981", weight: 2, fillOpacity: 0.04, dashArray: "6 4" }}
+          {/* Kodagu district boundary outline */}
+          <Polygon
+            positions={KODAGU_BOUNDARY}
+            pathOptions={{ color: "#10b981", weight: 2.5, fillOpacity: 0.05, dashArray: "8 5", lineJoin: "round" }}
           />
 
           {/* Risk dots */}
