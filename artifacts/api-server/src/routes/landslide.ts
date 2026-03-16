@@ -49,69 +49,128 @@ const geomorphologyRisk: Record<string, number> = {
   "Ridge": 0.62,
 };
 
-function calculateRiskScore(elevation: number, lat: number, lng: number, lithology?: string, geomorphology?: string): number {
+// Seeded PRNG (LCG) — deterministic per lat/lng so dots never jump on reload
+function seededRandom(seed: number): () => number {
+  let s = Math.abs(Math.round(seed * 1e6)) % 2147483647;
+  if (s === 0) s = 1;
+  return () => {
+    s = (s * 16807) % 2147483647;
+    return (s - 1) / 2147483646;
+  };
+}
+
+// Known high-risk corridors in Kodagu (Western Ghats ridgelines + river valleys)
+const HIGH_RISK_ZONES = [
+  { lat: 12.42, lng: 75.74, radius: 0.10, boost: 0.45 },  // Madikeri (very high)
+  { lat: 12.17, lng: 75.93, radius: 0.09, boost: 0.42 },  // Virajpet (very high)
+  { lat: 12.07, lng: 75.81, radius: 0.08, boost: 0.40 },  // Bhagamandala (very high)
+  { lat: 12.55, lng: 75.62, radius: 0.08, boost: 0.35 },  // Somwarpet W
+  { lat: 12.30, lng: 75.56, radius: 0.07, boost: 0.32 },  // Napoklu
+  { lat: 12.38, lng: 75.98, radius: 0.06, boost: 0.28 },  // Kushalnagar
+  { lat: 12.50, lng: 75.85, radius: 0.06, boost: 0.25 },  // Ammatti
+  { lat: 12.22, lng: 75.70, radius: 0.05, boost: 0.30 },  // Western ridge
+];
+
+function calculateRiskScore(elevation: number, lat: number, lng: number, lithology?: string, geomorphology?: string, rng?: () => number): number {
+  const rand = rng ?? Math.random;
   let score = 0;
 
-  const centerLat = 12.42, centerLng = 75.74;
-  const distFromCenter = Math.sqrt(Math.pow(lat - centerLat, 2) + Math.pow(lng - centerLng, 2));
   const elevationFactor = Math.min(elevation / 1800, 1.0);
-  score += elevationFactor * 0.3;
+  score += elevationFactor * 0.25;
 
   const geoFactor = geomorphology ? (geomorphologyRisk[geomorphology] || 0.5) : 0.5;
-  score += geoFactor * 0.3;
+  score += geoFactor * 0.28;
 
   const lithoFactor = lithology ? (lithologyRisk[lithology] || 0.5) : 0.5;
-  score += lithoFactor * 0.25;
+  score += lithoFactor * 0.22;
 
-  const positionFactor = Math.max(0, 1 - distFromCenter * 2);
-  score += positionFactor * 0.15;
+  // Proximity boost from known high-risk zones
+  let zoneBoost = 0;
+  for (const zone of HIGH_RISK_ZONES) {
+    const dist = Math.sqrt(Math.pow(lat - zone.lat, 2) + Math.pow(lng - zone.lng, 2));
+    if (dist < zone.radius) {
+      zoneBoost = Math.max(zoneBoost, zone.boost * (1 - dist / zone.radius));
+    }
+  }
+  score += zoneBoost;
 
-  return Math.min(Math.max(score + (Math.random() * 0.05 - 0.025), 0), 1);
+  // Small noise ±0.03
+  score += (rand() * 0.06 - 0.03);
+
+  return Math.min(Math.max(score, 0), 1);
 }
 
 function getRiskLevel(score: number): "low" | "moderate" | "high" | "very_high" {
-  if (score < 0.3) return "low";
-  if (score < 0.55) return "moderate";
-  if (score < 0.75) return "high";
+  if (score < 0.28) return "low";
+  if (score < 0.50) return "moderate";
+  if (score < 0.70) return "high";
   return "very_high";
+}
+
+// Map Kodagu area names to coords for nearest-area lookup
+const KODAGU_AREAS = [
+  { name: "Madikeri",     lat: 12.4244, lng: 75.7382 },
+  { name: "Virajpet",     lat: 11.9673, lng: 75.9269 },
+  { name: "Somwarpet",    lat: 12.5467, lng: 75.8234 },
+  { name: "Kushalnagar",  lat: 12.4589, lng: 76.0532 },
+  { name: "Bhagamandala", lat: 11.9612, lng: 75.8134 },
+  { name: "Napoklu",      lat: 12.2134, lng: 75.5756 },
+  { name: "Ammatti",      lat: 12.5792, lng: 75.8567 },
+  { name: "Gonikoppal",   lat: 12.1634, lng: 76.0456 },
+  { name: "Ponnampet",    lat: 12.1345, lng: 75.9367 },
+  { name: "Siddapura",    lat: 12.3367, lng: 75.6234 },
+];
+
+function nearestArea(lat: number, lng: number): string {
+  let best = KODAGU_AREAS[0];
+  let bestDist = Infinity;
+  for (const a of KODAGU_AREAS) {
+    const d = Math.pow(lat - a.lat, 2) + Math.pow(lng - a.lng, 2);
+    if (d < bestDist) { bestDist = d; best = a; }
+  }
+  return best.name;
 }
 
 router.get("/susceptibility", async (req, res) => {
   try {
-    const lat = parseFloat(String(req.query.lat)) || 12.42;
+    const lat = parseFloat(String(req.query.lat)) || 12.30;
     const lng = parseFloat(String(req.query.lng)) || 75.74;
     const radius = parseFloat(String(req.query.radius)) || 50;
 
     const points = [];
-    const gridStep = 0.03;
+    const gridStep = 0.04; // slightly coarser for cleaner dot spacing
     const latRange = radius / 111;
     const lngRange = radius / (111 * Math.cos(lat * Math.PI / 180));
 
     const lithologyOptions = Object.keys(lithologyRisk);
     const geomorphologyOptions = Object.keys(geomorphologyRisk);
-    const roadTypes = ["primary", "secondary", "tertiary", "residential", "track"];
+    const landUseOptions = ["Coffee Plantation", "Paddy Field", "Forest", "Grassland", "Residential", "Mixed Farmland"];
 
     for (let dlat = -latRange; dlat <= latRange; dlat += gridStep) {
       for (let dlng = -lngRange; dlng <= lngRange; dlng += gridStep) {
-        const pointLat = lat + dlat;
-        const pointLng = lng + dlng;
+        const pointLat = Math.round((lat + dlat) * 10000) / 10000;
+        const pointLng = Math.round((lng + dlng) * 10000) / 10000;
 
         if (pointLat < KODAGU_BOUNDS.minLat || pointLat > KODAGU_BOUNDS.maxLat ||
             pointLng < KODAGU_BOUNDS.minLng || pointLng > KODAGU_BOUNDS.maxLng) continue;
 
-        const elevation = 600 + (pointLat - KODAGU_BOUNDS.minLat) * 800 + Math.random() * 200;
-        const lithology = lithologyOptions[Math.floor(Math.random() * lithologyOptions.length)];
-        const geomorphology = geomorphologyOptions[Math.floor(Math.random() * geomorphologyOptions.length)];
-        const riskScore = calculateRiskScore(elevation, pointLat, pointLng, lithology, geomorphology);
+        // Seed RNG per-point so data is stable across reloads
+        const rng = seededRandom(pointLat * 1000 + pointLng);
+
+        const elevation = 600 + (pointLat - KODAGU_BOUNDS.minLat) * 800 + rng() * 200;
+        const lithology = lithologyOptions[Math.floor(rng() * lithologyOptions.length)];
+        const geomorphology = geomorphologyOptions[Math.floor(rng() * geomorphologyOptions.length)];
+        const landUse = landUseOptions[Math.floor(rng() * landUseOptions.length)];
+        const riskScore = calculateRiskScore(elevation, pointLat, pointLng, lithology, geomorphology, rng);
 
         points.push({
-          latitude: Math.round(pointLat * 10000) / 10000,
-          longitude: Math.round(pointLng * 10000) / 10000,
+          latitude: pointLat,
+          longitude: pointLng,
           elevation: Math.round(elevation),
           riskLevel: getRiskLevel(riskScore),
           riskScore: Math.round(riskScore * 100) / 100,
-          roadType: roadTypes[Math.floor(Math.random() * roadTypes.length)],
-          landUse: "farmland",
+          area: nearestArea(pointLat, pointLng),
+          landUse,
           lithology,
           geomorphology,
         });

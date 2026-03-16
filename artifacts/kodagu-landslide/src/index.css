@@ -103,6 +103,37 @@
   @apply bg-card/60 backdrop-blur-xl border border-white/10 shadow-2xl shadow-black/50;
 }
 
+/* ── Live Map dot pulse animations ─────────────────────────── */
+.risk-dot-wrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.risk-dot-core {
+  border-radius: 50%;
+  border: 2px solid rgba(255,255,255,0.9);
+  box-shadow: 0 1px 4px rgba(0,0,0,0.4);
+  position: relative;
+  z-index: 2;
+}
+.risk-dot-ring {
+  position: absolute;
+  border-radius: 50%;
+  opacity: 0;
+  z-index: 1;
+  animation: dot-pulse 2.4s ease-out infinite;
+}
+.risk-dot-ring-2 {
+  animation-delay: 0.8s;
+}
+.risk-dot-ring-3 {
+  animation-delay: 1.6s;
+}
+@keyframes dot-pulse {
+  0%   { transform: scale(1);   opacity: 0.7; }
+  100% { transform: scale(3.2); opacity: 0; }
+}
 /* Custom scrollbar */
 ::-webkit-scrollbar {
   width: 8px;

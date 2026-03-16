@@ -1,15 +1,17 @@
-import { useState } from "react";
-import { MapContainer, TileLayer, CircleMarker, Popup, ZoomControl, Rectangle } from "react-leaflet";
+import { useState, useEffect, useCallback } from "react";
+import { MapContainer, TileLayer, Marker, Popup, ZoomControl, Rectangle, useMap } from "react-leaflet";
+import L from "leaflet";
 import { useGetLandslideSusceptibility } from "@workspace/api-client-react";
-import { Navigation } from "lucide-react";
+import { Navigation, RefreshCw, Radio } from "lucide-react";
 import { cn, getRiskHexColor } from "@/lib/utils";
 
+// ── Risk config ────────────────────────────────────────────────
 const RISK_LEVELS = [
-  { id: "all",      label: "All",      color: "#94a3b8" },
-  { id: "low",      label: "Low",      color: "#22c55e" },
-  { id: "moderate", label: "Moderate", color: "#eab308" },
-  { id: "high",     label: "High",     color: "#f97316" },
-  { id: "very_high",label: "Critical", color: "#ef4444" },
+  { id: "all",       label: "All",      color: "#94a3b8" },
+  { id: "low",       label: "Low",      color: "#22c55e" },
+  { id: "moderate",  label: "Moderate", color: "#eab308" },
+  { id: "high",      label: "High",     color: "#f97316" },
+  { id: "very_high", label: "Critical", color: "#ef4444" },
 ];
 
 const KODAGU_BOUNDS: [[number, number], [number, number]] = [
@@ -17,172 +19,285 @@ const KODAGU_BOUNDS: [[number, number], [number, number]] = [
   [12.68, 76.12],
 ];
 
+const DOT_CONFIG: Record<string, { size: number; pulse: boolean; rings: number }> = {
+  low:       { size: 8,  pulse: false, rings: 0 },
+  moderate:  { size: 10, pulse: false, rings: 0 },
+  high:      { size: 12, pulse: true,  rings: 2 },
+  very_high: { size: 14, pulse: true,  rings: 3 },
+};
+
+// ── Build a DivIcon for each risk level ────────────────────────
+function buildDotIcon(riskLevel: string): L.DivIcon {
+  const color = getRiskHexColor(riskLevel);
+  const cfg = DOT_CONFIG[riskLevel] ?? DOT_CONFIG.moderate;
+  const size = cfg.size;
+  const half = size / 2;
+
+  const rings = cfg.pulse
+    ? Array.from({ length: cfg.rings }, (_, i) =>
+        `<div class="risk-dot-ring risk-dot-ring-${i + 1}" style="width:${size}px;height:${size}px;border:2px solid ${color};top:${half}px;left:${half}px;transform:translate(-50%,-50%)"></div>`
+      ).join("")
+    : "";
+
+  const html = `
+    <div class="risk-dot-wrapper" style="width:${size * 3}px;height:${size * 3}px;transform:translate(-${size * 1.5}px,-${size * 1.5}px)">
+      ${rings}
+      <div class="risk-dot-core" style="width:${size}px;height:${size}px;background:${color}"></div>
+    </div>`;
+
+  return L.divIcon({
+    html,
+    className: "",
+    iconSize: [size * 3, size * 3],
+    iconAnchor: [size * 1.5, size * 1.5],
+    popupAnchor: [0, -(size * 1.5)],
+  });
+}
+
+// Pre-build icons (cached per risk level)
+const ICONS: Record<string, L.DivIcon> = {
+  low:       buildDotIcon("low"),
+  moderate:  buildDotIcon("moderate"),
+  high:      buildDotIcon("high"),
+  very_high: buildDotIcon("very_high"),
+};
+
+// ── Re-center helper ──────────────────────────────────────────
+function MapCenter({ center }: { center: [number, number] }) {
+  const map = useMap();
+  useEffect(() => { map.setView(center, map.getZoom()); }, []);
+  return null;
+}
+
+// ── Main component ────────────────────────────────────────────
 export default function MapPage() {
   const [filterRisk, setFilterRisk] = useState<string>("all");
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [secondsAgo, setSecondsAgo] = useState(0);
   const center: [number, number] = [12.30, 75.74];
 
-  const { data: points, isLoading } = useGetLandslideSusceptibility({
+  const { data: points, isLoading, refetch } = useGetLandslideSusceptibility({
     lat: center[0],
     lng: center[1],
     radius: 50,
   });
 
-  const filteredPoints =
-    points?.filter((p) => filterRisk === "all" || p.riskLevel === filterRisk) ?? [];
+  // Live seconds counter since last load
+  useEffect(() => {
+    setSecondsAgo(0);
+    const t = setInterval(() => setSecondsAgo((s) => s + 1), 1000);
+    return () => clearInterval(t);
+  }, [refreshKey]);
 
-  const highCount = points?.filter((p) => ["high", "very_high"].includes(p.riskLevel)).length ?? 0;
+  // Auto-refresh every 120 seconds
+  useEffect(() => {
+    const t = setInterval(() => {
+      refetch?.();
+      setRefreshKey((k) => k + 1);
+    }, 120_000);
+    return () => clearInterval(t);
+  }, []);
+
+  const handleManualRefresh = useCallback(() => {
+    refetch?.();
+    setRefreshKey((k) => k + 1);
+  }, [refetch]);
+
+  const filteredPoints = points?.filter((p) => filterRisk === "all" || p.riskLevel === filterRisk) ?? [];
+
+  const counts = {
+    all:       points?.length ?? 0,
+    low:       points?.filter((p) => p.riskLevel === "low").length ?? 0,
+    moderate:  points?.filter((p) => p.riskLevel === "moderate").length ?? 0,
+    high:      points?.filter((p) => p.riskLevel === "high").length ?? 0,
+    very_high: points?.filter((p) => p.riskLevel === "very_high").length ?? 0,
+  };
+
+  const liveLabel = secondsAgo < 5 ? "Just updated" : secondsAgo < 60 ? `${secondsAgo}s ago` : `${Math.floor(secondsAgo / 60)}m ago`;
 
   return (
-    <div className="flex flex-col gap-4 h-[calc(100vh-9rem)]">
+    <div className="flex flex-col gap-3 h-[calc(100vh-9rem)]">
 
-      {/* Header row */}
+      {/* ── Header ── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
         <div>
-          <h1 className="text-2xl font-display font-bold text-white">Susceptibility Map</h1>
+          <h1 className="text-2xl font-display font-bold text-white flex items-center gap-2">
+            Susceptibility Map
+            <span className="flex items-center gap-1.5 text-xs font-normal text-green-400 bg-green-400/10 border border-green-400/20 px-2 py-0.5 rounded-full">
+              <Radio className="w-3 h-3 animate-pulse" /> LIVE
+            </span>
+          </h1>
           <p className="text-sm text-muted-foreground">Kodagu district · Karnataka, India</p>
         </div>
 
-        {/* Stats chips */}
         <div className="flex items-center gap-3 text-sm">
+          <span className="text-xs text-muted-foreground">{liveLabel}</span>
+          <button onClick={handleManualRefresh} title="Refresh data"
+            className="p-2 rounded-xl bg-white/5 border border-white/10 text-muted-foreground hover:text-white hover:bg-white/10 transition-all">
+            <RefreshCw className={cn("w-4 h-4", isLoading && "animate-spin")} />
+          </button>
           <div className="px-3 py-1.5 rounded-full bg-white/5 border border-white/10 text-muted-foreground">
             <span className="text-white font-bold">{isLoading ? "…" : filteredPoints.length}</span> points
           </div>
           <div className="px-3 py-1.5 rounded-full bg-red-500/10 border border-red-500/20 text-muted-foreground">
-            <span className="text-red-400 font-bold">{isLoading ? "…" : highCount}</span> high-risk
+            <span className="text-red-400 font-bold">{isLoading ? "…" : counts.very_high + counts.high}</span> high-risk
           </div>
         </div>
       </div>
 
-      {/* Filter chips */}
+      {/* ── Filter chips with counts ── */}
       <div className="flex items-center gap-2 flex-wrap shrink-0">
         {RISK_LEVELS.map((level) => (
           <button
             key={level.id}
             onClick={() => setFilterRisk(level.id)}
             className={cn(
-              "flex items-center gap-2 px-4 py-1.5 rounded-full text-sm font-medium border transition-all",
-              filterRisk === level.id
-                ? "text-white border-transparent shadow-md"
-                : "bg-transparent text-muted-foreground border-white/10 hover:border-white/20 hover:text-white"
+              "flex items-center gap-2 px-3 py-1.5 rounded-full text-sm font-medium border transition-all",
+              filterRisk === level.id ? "text-white shadow-md" : "bg-transparent text-muted-foreground border-white/10 hover:border-white/20 hover:text-white"
             )}
-            style={
-              filterRisk === level.id
-                ? { background: level.color + "30", borderColor: level.color + "60", color: level.color }
-                : {}
-            }
+            style={filterRisk === level.id ? { background: level.color + "25", borderColor: level.color + "60", color: level.color } : {}}
           >
-            <span
-              className="w-2.5 h-2.5 rounded-full"
-              style={{ background: level.color }}
-            />
+            <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: level.color }} />
             {level.label}
+            {!isLoading && (
+              <span className="text-[10px] opacity-70 font-normal">
+                {counts[level.id as keyof typeof counts] ?? ""}
+              </span>
+            )}
           </button>
         ))}
       </div>
 
-      {/* Map container */}
+      {/* ── Map ── */}
       <div className="relative flex-1 rounded-2xl overflow-hidden border border-white/10 shadow-2xl">
         {isLoading && (
           <div className="absolute inset-0 bg-background/80 backdrop-blur-sm z-[999] flex flex-col items-center justify-center">
             <div className="w-10 h-10 border-4 border-primary border-t-transparent rounded-full animate-spin mb-3" />
-            <p className="text-primary font-medium text-sm tracking-widest uppercase">Loading Map Data…</p>
+            <p className="text-primary font-medium text-sm tracking-widest uppercase">Loading Live Data…</p>
           </div>
         )}
 
-        <MapContainer
-          center={center}
-          zoom={10}
-          zoomControl={false}
-          className="w-full h-full"
-        >
-          {/* Light readable tile — shows India geography clearly */}
+        <MapContainer center={center} zoom={10} zoomControl={false} className="w-full h-full">
+          <MapCenter center={center} />
+
           <TileLayer
             attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> &copy; <a href="https://carto.com/attributions">CARTO</a>'
             url="https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png"
           />
           <ZoomControl position="bottomright" />
 
-          {/* Soft highlight of Kodagu district boundary */}
+          {/* Kodagu district outline */}
           <Rectangle
             bounds={KODAGU_BOUNDS}
-            pathOptions={{
-              color: "#10b981",
-              weight: 2,
-              fillOpacity: 0.04,
-              dashArray: "6 4",
-            }}
+            pathOptions={{ color: "#10b981", weight: 2, fillOpacity: 0.04, dashArray: "6 4" }}
           />
 
-          {filteredPoints.map((point, idx) => (
-            <CircleMarker
-              key={`${point.latitude}-${point.longitude}-${idx}`}
-              center={[point.latitude, point.longitude]}
-              radius={7}
-              pathOptions={{
-                color: "#fff",
-                weight: 1.5,
-                fillColor: getRiskHexColor(point.riskLevel),
-                fillOpacity: 0.85,
-              }}
-            >
-              <Popup>
-                <div className="text-xs min-w-[160px]">
-                  <div
-                    className="font-bold text-sm mb-2 uppercase tracking-wide"
-                    style={{ color: getRiskHexColor(point.riskLevel) }}
-                  >
-                    {point.riskLevel.replace("_", " ")} risk
+          {/* Risk dots */}
+          {filteredPoints.map((point, idx) => {
+            const icon = ICONS[point.riskLevel] ?? ICONS.moderate;
+            const color = getRiskHexColor(point.riskLevel);
+            const scorePercent = Math.round((point.riskScore ?? 0) * 100);
+
+            return (
+              <Marker
+                key={`${point.latitude}-${point.longitude}-${idx}`}
+                position={[point.latitude, point.longitude]}
+                icon={icon}
+              >
+                <Popup minWidth={200}>
+                  <div className="text-xs" style={{ fontFamily: "sans-serif" }}>
+                    {/* Area + risk badge */}
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
+                      <span style={{ fontWeight: 700, fontSize: 13, color: "#111" }}>
+                        {(point as any).area ?? "Kodagu"}
+                      </span>
+                      <span style={{
+                        background: color + "22",
+                        color,
+                        border: `1px solid ${color}44`,
+                        borderRadius: 6,
+                        padding: "2px 8px",
+                        fontWeight: 700,
+                        fontSize: 10,
+                        textTransform: "uppercase",
+                        letterSpacing: "0.05em",
+                      }}>
+                        {point.riskLevel.replace("_", " ")}
+                      </span>
+                    </div>
+
+                    {/* Risk score bar */}
+                    <div style={{ marginBottom: 10 }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 3, color: "#666", fontSize: 10 }}>
+                        <span>Risk Score</span><span style={{ fontWeight: 700, color }}>{scorePercent}%</span>
+                      </div>
+                      <div style={{ background: "#e5e7eb", borderRadius: 4, height: 6, overflow: "hidden" }}>
+                        <div style={{ width: `${scorePercent}%`, background: color, height: "100%", borderRadius: 4, transition: "width 0.4s" }} />
+                      </div>
+                    </div>
+
+                    {/* Detail table */}
+                    <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 11 }}>
+                      <tbody>
+                        {[
+                          ["Elevation",     `${point.elevation} m`],
+                          ["Land Use",      point.landUse || "N/A"],
+                          ["Geomorphology", (point.geomorphology || "N/A").substring(0, 28)],
+                        ].map(([k, v]) => (
+                          <tr key={k}>
+                            <td style={{ color: "#9ca3af", paddingRight: 8, paddingBottom: 3, whiteSpace: "nowrap" }}>{k}</td>
+                            <td style={{ fontWeight: 600, color: "#374151", paddingBottom: 3 }}>{v}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+
+                    {/* Coords footer */}
+                    <div style={{ marginTop: 8, paddingTop: 8, borderTop: "1px solid #e5e7eb", color: "#9ca3af", fontSize: 10, display: "flex", gap: 4, alignItems: "center" }}>
+                      <span>📍</span>
+                      <span>{point.latitude.toFixed(4)}°N, {point.longitude.toFixed(4)}°E</span>
+                    </div>
                   </div>
-                  <table className="w-full text-left" style={{ borderCollapse: "collapse" }}>
-                    <tbody>
-                      {[
-                        ["Elevation", `${point.elevation} m`],
-                        ["Land use", point.landUse || "N/A"],
-                        ["Geomorphology", point.geomorphology || "N/A"],
-                      ].map(([k, v]) => (
-                        <tr key={k}>
-                          <td className="pr-3 py-0.5 text-gray-500">{k}</td>
-                          <td className="py-0.5 font-medium">{v}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                  <div className="mt-2 pt-2 border-t border-gray-200 flex items-center gap-1 text-gray-400">
-                    <Navigation className="w-3 h-3" />
-                    {point.latitude.toFixed(4)}, {point.longitude.toFixed(4)}
-                  </div>
-                </div>
-              </Popup>
-            </CircleMarker>
-          ))}
+                </Popup>
+              </Marker>
+            );
+          })}
         </MapContainer>
 
-        {/* Legend — overlaid bottom-left */}
+        {/* Legend */}
         <div className="absolute bottom-4 left-4 z-[500] bg-white/95 backdrop-blur rounded-xl shadow-xl p-3 text-xs border border-gray-200">
-          <p className="font-bold text-gray-700 mb-2 uppercase tracking-wider text-[10px]">Risk Level</p>
-          <div className="flex flex-col gap-1.5">
+          <p className="font-bold text-gray-600 mb-2 uppercase tracking-wider text-[10px]">Risk Level</p>
+          <div className="flex flex-col gap-2">
             {[
-              { label: "Low",      color: "#22c55e" },
-              { label: "Moderate", color: "#eab308" },
-              { label: "High",     color: "#f97316" },
-              { label: "Critical", color: "#ef4444" },
+              { label: "Low",      color: "#22c55e", pulse: false },
+              { label: "Moderate", color: "#eab308", pulse: false },
+              { label: "High",     color: "#f97316", pulse: true  },
+              { label: "Critical", color: "#ef4444", pulse: true  },
             ].map((item) => (
               <div key={item.label} className="flex items-center gap-2">
-                <span
-                  className="w-3 h-3 rounded-full border border-white shadow-sm shrink-0"
-                  style={{ background: item.color }}
-                />
+                <div className="relative flex items-center justify-center w-4 h-4">
+                  {item.pulse && (
+                    <div className="absolute w-4 h-4 rounded-full opacity-40 animate-ping" style={{ background: item.color }} />
+                  )}
+                  <div className="w-3 h-3 rounded-full border border-white/80 shadow-sm relative z-10" style={{ background: item.color }} />
+                </div>
                 <span className="text-gray-600 font-medium">{item.label}</span>
+                {item.pulse && <span className="text-[9px] text-gray-400 ml-auto">●  pulse</span>}
               </div>
             ))}
           </div>
           <div className="mt-2 pt-2 border-t border-gray-200 flex items-center gap-1.5 text-gray-400">
-            <span
-              className="w-3 h-3 rounded border-2 shrink-0"
-              style={{ borderColor: "#10b981", background: "#10b98108", borderStyle: "dashed" }}
-            />
+            <span className="w-3 h-3 rounded border-2 shrink-0" style={{ borderColor: "#10b981", background: "#10b98108", borderStyle: "dashed" }} />
             <span>Kodagu district</span>
           </div>
+        </div>
+
+        {/* Live status top-right */}
+        <div className="absolute top-3 right-3 z-[500] flex items-center gap-2 bg-black/70 backdrop-blur-sm text-xs text-white px-3 py-1.5 rounded-full border border-white/10">
+          <Navigation className="w-3 h-3 text-primary" />
+          <span className="text-primary font-medium">Kodagu, Karnataka</span>
+          <span className="text-white/40">·</span>
+          <span className="text-white/60">{filteredPoints.length} stations</span>
         </div>
       </div>
     </div>
