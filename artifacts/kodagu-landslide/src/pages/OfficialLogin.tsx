@@ -132,6 +132,7 @@ export default function OfficialLogin() {
     setError("");
     if (!name.trim()) return setError("Full name is required");
     if (!regEmail || !validateEmail(regEmail)) return setError("Valid official email is required (e.g. officer@karnataka.gov.in)");
+    if (emailVerify !== "verified") return setError("Please verify your email address with the code before registering");
     if (!department) return setError("Please select your department");
     if (!employeeId.trim()) return setError("Employee / Officer ID is required");
     if (!regPassword || regPassword.length < 6) return setError("Password must be at least 6 characters");
@@ -359,15 +360,57 @@ export default function OfficialLogin() {
 
                 <div className="space-y-1">
                   <label className="text-sm font-medium text-white/80">Official Email *</label>
-                  <div className="relative">
-                    <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                    <input type="email" value={regEmail} onChange={(e) => setRegEmail(e.target.value)}
-                      placeholder="officer@karnataka.gov.in"
-                      className="w-full bg-black/20 border border-white/10 rounded-xl py-3 pl-10 pr-4 text-white placeholder:text-white/20 focus:outline-none focus:ring-2 focus:ring-amber-500/50 focus:border-amber-500 transition-all" />
+                  <div className="flex gap-2">
+                    <div className="relative flex-1">
+                      <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                      <input
+                        type="email"
+                        value={regEmail}
+                        onChange={(e) => { setRegEmail(e.target.value); setEmailVerify("idle"); setEmailOtpError(""); }}
+                        placeholder="officer@karnataka.gov.in"
+                        disabled={emailVerify === "verified"}
+                        className="w-full bg-black/20 border border-white/10 rounded-xl py-3 pl-10 pr-4 text-white placeholder:text-white/20 focus:outline-none focus:ring-2 focus:ring-amber-500/50 focus:border-amber-500 transition-all disabled:opacity-60"
+                      />
+                    </div>
+                    {emailVerify === "verified" ? (
+                      <div className="flex items-center gap-1.5 px-3 rounded-xl bg-green-500/10 border border-green-500/30 text-green-400 text-xs font-medium shrink-0">
+                        <CheckCircle2 className="w-4 h-4" /> Verified
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={handleSendEmailOTP}
+                        disabled={emailVerify === "sending" || !regEmail || !validateEmail(regEmail)}
+                        className="px-3 py-2 rounded-xl text-xs font-semibold bg-amber-500/10 border border-amber-500/30 text-amber-400 hover:bg-amber-500/20 transition-all disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
+                      >
+                        {emailVerify === "sending" ? <Loader2 className="w-4 h-4 animate-spin" /> : emailVerify === "sent" ? "Resend" : "Send Code"}
+                      </button>
+                    )}
                   </div>
                   {regEmail && !validateEmail(regEmail) && (
                     <p className="text-xs text-destructive">Please enter a valid email address</p>
                   )}
+                  {emailOtpError && <p className="text-xs text-destructive">{emailOtpError}</p>}
+                  {devEmailOtp && emailVerify === "sent" && (
+                    <p className="text-xs text-amber-400/80 bg-amber-500/5 border border-amber-500/20 rounded-lg px-3 py-2">
+                      Dev mode — OTP: <strong className="font-mono">{devEmailOtp}</strong>
+                    </p>
+                  )}
+                  <AnimatePresence>
+                    {emailVerify === "sent" && (
+                      <motion.div
+                        initial={{ opacity: 0, height: 0 }}
+                        animate={{ opacity: 1, height: "auto" }}
+                        exit={{ opacity: 0, height: 0 }}
+                        className="overflow-hidden"
+                      >
+                        <div className="pt-2 space-y-2">
+                          <p className="text-xs text-muted-foreground text-center">Enter the 6-digit code sent to your email</p>
+                          <OTPInput onComplete={handleVerifyEmailOTP} />
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
                 </div>
 
                 <div className="space-y-1">
