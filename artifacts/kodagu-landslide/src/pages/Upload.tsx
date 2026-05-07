@@ -4,10 +4,16 @@ import {
   UploadCloud, Image as ImageIcon, MapPin, X, AlertTriangle,
   ShieldCheck, Crosshair, Droplet, Target, Loader2,
   Camera, Sliders, Mountain, Layers, TreePine, Navigation2,
-  ChevronRight, RefreshCw, Cpu
+  ChevronRight, RefreshCw, Cpu, Ban, ScanSearch
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { cn, getRiskColor } from "@/lib/utils";
+
+interface InvalidImageError {
+  invalidImage: true;
+  reason: string;
+  hint: string;
+}
 
 // ── Option lists sourced from trained model ──────────────────────────────────
 const LITHOLOGY_OPTIONS = [
@@ -67,7 +73,18 @@ export default function Upload() {
   const [landUse,   setLandUse]   = useState(LANDUSE_OPTIONS[0]);
   const [roadType,  setRoadType]  = useState(ROAD_OPTIONS[3]);
 
-  const { mutate: predict, data: result, isPending, reset } = usePredictLandslide();
+  const { mutate: predict, data: result, isPending, reset, error: mutationError } = usePredictLandslide();
+
+  // Parse invalid-image errors (422 from server)
+  // ApiError stores the parsed JSON response body in .data
+  const invalidError: InvalidImageError | null = (() => {
+    if (!mutationError) return null;
+    try {
+      const body = (mutationError as any)?.data;
+      if (body?.invalidImage) return body as InvalidImageError;
+    } catch { /* ignore */ }
+    return null;
+  })();
 
   // ── File handling ─────────────────────────────────────────────
   const pickFile = (f: File) => {
@@ -357,7 +374,48 @@ export default function Upload() {
         {/* ── Right Panel — Results ── */}
         <div className="h-full">
           <AnimatePresence mode="wait">
-            {!result ? (
+
+            {/* INVALID IMAGE STATE */}
+            {invalidError ? (
+              <motion.div
+                key="invalid"
+                initial={{ opacity: 0, scale: 0.95 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0 }}
+                className="h-full min-h-[460px] rounded-2xl p-8 flex flex-col items-center justify-center text-center border-2 border-destructive/40 bg-destructive/10"
+              >
+                <div className="w-20 h-20 rounded-full bg-destructive/20 flex items-center justify-center mb-5 border border-destructive/30">
+                  <Ban className="w-10 h-10 text-destructive" />
+                </div>
+                <h3 className="text-xl font-display font-bold text-white mb-2">Invalid Image</h3>
+                <p className="text-sm text-red-300 font-medium mb-4 max-w-xs">{invalidError.reason}</p>
+
+                <div className="w-full bg-black/30 border border-white/10 rounded-xl p-4 text-left mb-6">
+                  <div className="flex items-start gap-2">
+                    <ScanSearch className="w-4 h-4 text-primary mt-0.5 shrink-0" />
+                    <div>
+                      <p className="text-xs font-bold text-white/80 uppercase tracking-wider mb-1">What to upload</p>
+                      <p className="text-xs text-muted-foreground">{invalidError.hint}</p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 text-xs text-muted-foreground mb-6 w-full">
+                  {["Hillside / slope", "Mountain terrain", "Soil / rock face", "Valley / gorge", "Forest slope", "Landslide scar"].map(ex => (
+                    <div key={ex} className="flex items-center gap-1.5 bg-white/5 rounded-lg px-3 py-2">
+                      <Mountain className="w-3 h-3 text-primary shrink-0" />
+                      <span>{ex}</span>
+                    </div>
+                  ))}
+                </div>
+
+                <button onClick={() => { reset(); clearFile(); }}
+                  className="px-6 py-2.5 rounded-xl bg-white/10 border border-white/20 text-sm font-bold text-white hover:bg-white/20 transition-all flex items-center gap-2">
+                  <RefreshCw className="w-4 h-4" /> Try a Different Image
+                </button>
+              </motion.div>
+
+            ) : !result ? (
               <motion.div
                 key="empty"
                 initial={{ opacity: 0 }}
@@ -375,11 +433,19 @@ export default function Upload() {
                     : "Fill in terrain parameters and click Run to get a model-based risk prediction."}
                 </p>
 
-                {/* Model info badge */}
-                <div className="mt-8 px-4 py-3 bg-white/5 border border-white/10 rounded-xl flex items-center gap-3 text-left">
+                {tab === "visual" && (
+                  <div className="mt-5 w-full bg-black/20 border border-white/10 rounded-xl p-4 text-left">
+                    <p className="text-xs font-bold text-white/70 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+                      <ScanSearch className="w-3 h-3 text-primary" /> AI Image Validation Active
+                    </p>
+                    <p className="text-xs text-muted-foreground">Only terrain and mountain images are accepted. Selfies, food, vehicles, and other non-terrain photos will be rejected.</p>
+                  </div>
+                )}
+
+                <div className="mt-6 px-4 py-3 bg-white/5 border border-white/10 rounded-xl flex items-center gap-3 text-left">
                   <Cpu className="w-8 h-8 text-primary shrink-0" />
                   <div>
-                    <p className="text-xs font-bold text-white">XGBoost Model Active</p>
+                    <p className="text-xs font-bold text-white">XGBoost + GPT Vision</p>
                     <p className="text-xs text-muted-foreground mt-0.5">Acc 92.5% · F1 0.61 · AUC 0.84</p>
                     <p className="text-xs text-muted-foreground">Trained on 25,000 Kodagu points</p>
                   </div>
@@ -399,12 +465,15 @@ export default function Upload() {
                   {getRiskIcon(result.riskLevel)}
                 </div>
 
-                {/* Source badge */}
-                <div className="flex items-center gap-2 mb-4">
+                {/* Source badge + scene type */}
+                <div className="flex items-center gap-2 mb-1">
                   {tab === "visual"
                     ? <><Camera className="w-4 h-4 opacity-70" /><span className="text-xs opacity-70 uppercase tracking-wider font-bold">Visual Analysis</span></>
                     : <><Cpu className="w-4 h-4 opacity-70" /><span className="text-xs opacity-70 uppercase tracking-wider font-bold">Telemetry Model</span></>}
                 </div>
+                {(result as any).sceneType && (
+                  <p className="text-xs opacity-60 italic mb-3 capitalize">{(result as any).sceneType}</p>
+                )}
 
                 <h2 className="text-xl font-bold opacity-80 uppercase tracking-widest mb-1">Assessment Complete</h2>
                 <div className="text-4xl font-display font-bold uppercase mb-6">
