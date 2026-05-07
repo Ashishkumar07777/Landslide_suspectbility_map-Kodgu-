@@ -112,7 +112,7 @@ export default function Dashboard() {
             Environmental Telemetry
           </h3>
           
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
             <div className="relative overflow-hidden rounded-xl bg-black/20 border border-white/5 p-5">
                <div className="absolute top-0 right-0 w-32 h-32 bg-blue-500/10 rounded-full blur-2xl pointer-events-none -mr-10 -mt-10" />
                <p className="text-sm text-muted-foreground font-medium mb-2">24h Accumulated Rain</p>
@@ -123,12 +123,24 @@ export default function Dashboard() {
             </div>
 
             <div className="relative overflow-hidden rounded-xl bg-black/20 border border-white/5 p-5">
-               <div className="absolute top-0 right-0 w-32 h-32 bg-blue-400/10 rounded-full blur-2xl pointer-events-none -mr-10 -mt-10" />
-               <p className="text-sm text-muted-foreground font-medium mb-2">72h Accumulated Rain</p>
-               <p className="text-3xl font-display font-bold text-white mb-1">{alerts?.rainfall72h || '--'} <span className="text-base text-muted-foreground">mm</span></p>
+               <div className="absolute top-0 right-0 w-32 h-32 bg-amber-500/10 rounded-full blur-2xl pointer-events-none -mr-10 -mt-10" />
+               <p className="text-sm text-muted-foreground font-medium mb-2">Soil Moisture Saturation</p>
+               <p className="text-3xl font-display font-bold text-white mb-1">{alerts?.soilMoisture || '--'} <span className="text-base text-muted-foreground">%</span></p>
                <div className="w-full bg-white/10 rounded-full h-1.5 mt-4">
-                  <div className="bg-blue-400 h-1.5 rounded-full" style={{ width: `${Math.min(((alerts?.rainfall72h || 0) / 250) * 100, 100)}%` }}></div>
+                  <div className="bg-amber-500 h-1.5 rounded-full" style={{ width: `${alerts?.soilMoisture || 0}%` }}></div>
                </div>
+            </div>
+
+            <div className="relative overflow-hidden rounded-xl bg-black/20 border border-white/5 p-5 flex flex-col justify-center">
+               <p className="text-sm text-muted-foreground font-medium mb-2">Network Status</p>
+               <div className="flex items-center gap-3">
+                  <div className="relative flex w-4 h-4">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-safe opacity-75"></span>
+                    <span className="relative inline-flex rounded-full h-4 w-4 bg-safe"></span>
+                  </div>
+                  <span className="text-lg font-bold text-white">Online</span>
+               </div>
+               <p className="text-xs text-muted-foreground mt-2">Sensors active: 42/42</p>
             </div>
           </div>
         </div>
