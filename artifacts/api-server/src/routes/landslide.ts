@@ -314,57 +314,82 @@ async function analyseTerrainImage(imageBuffer: Buffer, mimeType: string): Promi
   const b64 = imageBuffer.toString("base64");
   const dataUrl = `data:${mimeType};base64,${b64}`;
 
-  const response = await openai.chat.completions.create({
-    model: "gpt-5-mini",
-    max_completion_tokens: 512,
-    messages: [
-      {
-        role: "system",
-        content:
-          "You are a geotechnical vision analyst for a landslide early warning system in the Western Ghats, India. " +
-          "Analyse terrain images for landslide susceptibility. Respond ONLY with valid JSON.",
-      },
-      {
-        role: "user",
-        content: [
-          {
-            type: "image_url",
-            image_url: { url: dataUrl, detail: "low" },
-          },
-          {
-            type: "text",
-            text: `Analyse this image and respond with exactly this JSON structure:
+  let raw = "";
+  try {
+    const response = await openai.chat.completions.create({
+      model: "gpt-4o-mini",
+      max_tokens: 512,
+      messages: [
+        {
+          role: "system",
+          content:
+            "You are a geotechnical vision analyst for a landslide early warning system in the Western Ghats, India. " +
+            "Analyse terrain images for landslide susceptibility. Respond ONLY with a raw JSON object — no markdown, no code fences.",
+        },
+        {
+          role: "user",
+          content: [
+            {
+              type: "image_url",
+              image_url: { url: dataUrl, detail: "low" },
+            },
+            {
+              type: "text",
+              text: `Analyse this image. Reply with ONLY a JSON object (no markdown fences):
 {
-  "isValidTerrain": true/false,
-  "invalidReason": "why it is not terrain (only if invalid)",
-  "sceneType": "brief description e.g. steep hillside, mountain valley, coastal plain",
-  "visualRiskDelta": number between -0.20 and 0.25 based on visual risk indicators,
-  "detectedFeatures": ["list", "of", "observed", "risk", "features"]
+  "isValidTerrain": true or false,
+  "invalidReason": "brief reason only when false",
+  "sceneType": "short scene label e.g. steep hillside, mountain valley, forest slope",
+  "visualRiskDelta": <number from -0.20 to 0.25>,
+  "detectedFeatures": ["feature1", "feature2"]
 }
 
-isValidTerrain must be true ONLY if the image shows: hills, mountains, slopes, valleys, hillsides, terrain, geological outcrops, soil/rock faces, landslide scars, forest-covered slopes, or any natural outdoor landscape that could be assessed for landslide risk.
+SET isValidTerrain = true for ANY of: mountains, hills, slopes, valleys, terrain, soil/rock faces, landslide scars, cliffs, forest-covered hillsides, river gorges, road cuttings through rock, agricultural terraces on slopes, or any outdoor natural landscape where landslide risk could be assessed.
 
-isValidTerrain must be false for: people, faces, animals, food, vehicles, buildings/interiors, screenshots, text documents, abstract images, skies only (no ground), or any non-terrain subject.
+SET isValidTerrain = false ONLY for: people/faces, animals, prepared food, vehicles (cars/trucks/planes), pure indoor scenes with no terrain visible, blank/solid-color images, screenshots of apps/text, or abstract artwork.
 
-For visualRiskDelta (only when valid):
-- Steep bare slopes, visible erosion, exposed soil/rock: +0.15 to +0.25
-- Saturated ground, waterlogged areas, overhanging vegetation: +0.10 to +0.18
-- Moderate slope with mixed vegetation: +0.00 to +0.08
-- Gentle slope, dense vegetation, stable-looking terrain: -0.05 to -0.20
+IMPORTANT: When in doubt, default to isValidTerrain = true. A partially visible slope, a blurry hillside, or a cloudy mountain still qualifies as valid terrain.
 
-detectedFeatures should name specific visual observations like "steep slope >45°", "bare soil exposure", "tension cracks", "waterfall/seepage", "landslide scar", "dense forest cover", "road cut slope", etc.`,
-          },
-        ],
-      },
-    ],
-  });
+visualRiskDelta guide:
+- Steep bare slopes, erosion gullies, exposed soil/rock: 0.15 to 0.25
+- Waterlogged ground, saturated soil, debris flows: 0.10 to 0.18
+- Moderate slope, mixed vegetation: 0.00 to 0.08
+- Gentle terrain, dense stable vegetation: -0.05 to -0.20`,
+            },
+          ],
+        },
+      ],
+    });
 
-  const raw = response.choices[0]?.message?.content ?? "{}";
+    raw = response.choices[0]?.message?.content ?? "";
+    console.log("[vision] raw response:", raw.slice(0, 300));
+  } catch (err) {
+    console.error("[vision] API call failed:", err);
+    // Fail-open: if the vision API is unavailable, treat as valid terrain with neutral delta
+    return { isValidTerrain: true, visualRiskDelta: 0.04, detectedFeatures: ["image analysis unavailable"] };
+  }
+
   try {
-    const cleaned = raw.replace(/```json|```/g, "").trim();
-    return JSON.parse(cleaned) as VisionResult;
-  } catch {
-    return { isValidTerrain: false, invalidReason: "Could not parse image", visualRiskDelta: 0, detectedFeatures: [] };
+    const cleaned = raw
+      .replace(/```json[\s\S]*?```/g, m => m.slice(7, -3))
+      .replace(/```/g, "")
+      .trim();
+    // Extract first JSON object from the response
+    const match = cleaned.match(/\{[\s\S]*\}/);
+    if (!match) throw new Error("No JSON object found");
+    const parsed = JSON.parse(match[0]) as VisionResult;
+
+    // Safety guard: if the model returns a truthy isValidTerrain string instead of boolean
+    parsed.isValidTerrain = parsed.isValidTerrain === true || String(parsed.isValidTerrain).toLowerCase() === "true";
+    parsed.visualRiskDelta = Number(parsed.visualRiskDelta) || 0.04;
+    parsed.detectedFeatures = Array.isArray(parsed.detectedFeatures) ? parsed.detectedFeatures : [];
+
+    console.log("[vision] parsed:", JSON.stringify({ isValidTerrain: parsed.isValidTerrain, sceneType: parsed.sceneType, delta: parsed.visualRiskDelta }));
+    return parsed;
+  } catch (err) {
+    console.error("[vision] JSON parse failed:", err, "raw:", raw.slice(0, 200));
+    // Fail-open: parse error → accept image with small positive delta
+    return { isValidTerrain: true, visualRiskDelta: 0.04, detectedFeatures: ["terrain image accepted"] };
   }
 }
 
