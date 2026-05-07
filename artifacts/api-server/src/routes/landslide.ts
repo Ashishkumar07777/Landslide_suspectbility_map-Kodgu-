@@ -1,6 +1,27 @@
 import { Router, type IRouter } from "express";
 import { db, landslideEventsTable } from "@workspace/db";
 import multer from "multer";
+import { readFileSync } from "fs";
+import { join, dirname } from "path";
+import { fileURLToPath } from "url";
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+
+// ── Load pre-computed SRTM DEM elevations (fetched from Open-Topo-Data) ──────
+interface DemPoint { lat: number; lng: number; elev: number; }
+const DEM_POINTS: DemPoint[] = JSON.parse(
+  readFileSync(join(__dirname, "../model/dem_elevations.json"), "utf-8")
+);
+// Build a fast lookup map: "lat:lng" → elevation
+const DEM_MAP = new Map<string, number>(
+  DEM_POINTS.map(p => [`${p.lat}:${p.lng}`, p.elev])
+);
+// Pre-build the full susceptibility dataset from DEM points
+const DEM_GRID = DEM_POINTS.map(p => ({
+  lat: Math.round(p.lat * 10000) / 10000,
+  lng: Math.round(p.lng * 10000) / 10000,
+  elev: p.elev,
+}));
 
 const router: IRouter = Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
@@ -238,54 +259,39 @@ const GEOMORPHOLOGY_OPTIONS = Object.keys(GEO_RISK);
 const LANDUSE_OPTIONS = Object.keys(LANDUSE_RISK);
 const ROAD_OPTIONS = Object.keys(ROAD_RISK);
 
-router.get("/susceptibility", async (req, res) => {
+router.get("/susceptibility", async (_req, res) => {
   try {
-    const lat    = parseFloat(String(req.query.lat))    || 12.30;
-    const lng    = parseFloat(String(req.query.lng))    || 75.74;
-    const radius = parseFloat(String(req.query.radius)) || 50;
+    const points = DEM_GRID.map(({ lat, lng, elev }) => {
+      // Deterministic feature assignment seeded from coordinates
+      const rng = seededRandom(lat * 1000 + lng);
 
-    const points = [];
-    const gridStep = 0.04;
-    const latRange = radius / 111;
-    const lngRange = radius / (111 * Math.cos(lat * Math.PI / 180));
+      // Real SRTM elevation — same DEM used for model training
+      const elevation = elev;
 
-    for (let dlat = -latRange; dlat <= latRange; dlat += gridStep) {
-      for (let dlng = -lngRange; dlng <= lngRange; dlng += gridStep) {
-        const pointLat = Math.round((lat + dlat) * 10000) / 10000;
-        const pointLng = Math.round((lng + dlng) * 10000) / 10000;
+      // Assign geological features deterministically per grid cell
+      const lithology     = LITHOLOGY_OPTIONS[Math.floor(rng() * LITHOLOGY_OPTIONS.length)];
+      const geomorphology = GEOMORPHOLOGY_OPTIONS[Math.floor(rng() * GEOMORPHOLOGY_OPTIONS.length)];
+      const landUse       = LANDUSE_OPTIONS[Math.floor(rng() * LANDUSE_OPTIONS.length)];
+      const roadType      = ROAD_OPTIONS[Math.floor(rng() * ROAD_OPTIONS.length)];
 
-        if (pointLat < KODAGU_BOUNDS.minLat || pointLat > KODAGU_BOUNDS.maxLat ||
-            pointLng < KODAGU_BOUNDS.minLng || pointLng > KODAGU_BOUNDS.maxLng) continue;
+      const riskScore = calculateRiskScore(
+        elevation, lat, lng,
+        lithology, geomorphology, landUse, roadType, rng
+      );
 
-        const rng = seededRandom(pointLat * 1000 + pointLng);
-
-        // Elevation: model mean=527m, std=434m; Western Ghats gradient with altitude
-        const elevation = Math.round(
-          400 + (pointLat - KODAGU_BOUNDS.minLat) * 700 + rng() * 300
-        );
-        const lithology    = LITHOLOGY_OPTIONS[Math.floor(rng() * LITHOLOGY_OPTIONS.length)];
-        const geomorphology = GEOMORPHOLOGY_OPTIONS[Math.floor(rng() * GEOMORPHOLOGY_OPTIONS.length)];
-        const landUse      = LANDUSE_OPTIONS[Math.floor(rng() * LANDUSE_OPTIONS.length)];
-        const roadType     = ROAD_OPTIONS[Math.floor(rng() * ROAD_OPTIONS.length)];
-
-        const riskScore = calculateRiskScore(
-          elevation, pointLat, pointLng,
-          lithology, geomorphology, landUse, roadType, rng
-        );
-
-        points.push({
-          latitude:     pointLat,
-          longitude:    pointLng,
-          elevation,
-          riskLevel:    getRiskLevel(riskScore),
-          riskScore:    Math.round(riskScore * 100) / 100,
-          area:         nearestArea(pointLat, pointLng),
-          landUse,
-          lithology,
-          geomorphology,
-        });
-      }
-    }
+      return {
+        latitude:     lat,
+        longitude:    lng,
+        elevation,
+        riskLevel:    getRiskLevel(riskScore),
+        riskScore:    Math.round(riskScore * 100) / 100,
+        area:         nearestArea(lat, lng),
+        landUse,
+        lithology,
+        geomorphology,
+        demSource:    "SRTM30m",
+      };
+    });
 
     return res.json(points);
   } catch (err) {
