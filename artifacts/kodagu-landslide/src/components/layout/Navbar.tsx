@@ -1,6 +1,6 @@
 import { Link, useLocation } from "wouter";
 import { useGetCurrentUser, useLogoutUser } from "@workspace/api-client-react";
-import { Activity, Map, UploadCloud, Bell, LogOut, Home, Menu, X } from "lucide-react";
+import { Activity, Map, UploadCloud, Bell, LogOut, Home, Menu, X, Megaphone } from "lucide-react";
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { cn } from "@/lib/utils";
@@ -17,11 +17,14 @@ export function Navbar() {
 
   if (!user) return null;
 
+  const isOfficial = (user as any).role === "official";
+
   const navLinks = [
     { name: "Dashboard", href: "/", icon: Home },
     { name: "Live Map", href: "/map", icon: Map },
     { name: "Risk Predictor", href: "/upload", icon: UploadCloud },
     { name: "Alerts", href: "/alerts", icon: Bell },
+    ...(isOfficial ? [{ name: "Broadcast", href: "/broadcast", icon: Megaphone, official: true }] : []),
   ];
 
   return (
@@ -43,15 +46,20 @@ export function Navbar() {
               {navLinks.map((link) => {
                 const isActive = location === link.href;
                 const Icon = link.icon;
+                const isOfficialLink = (link as any).official;
                 return (
                   <Link
                     key={link.name}
                     href={link.href}
                     className={cn(
                       "flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all duration-200",
-                      isActive 
-                        ? "bg-white/10 text-white shadow-sm" 
-                        : "text-muted-foreground hover:bg-white/5 hover:text-white"
+                      isOfficialLink
+                        ? isActive
+                          ? "bg-amber-400/20 text-amber-300 border border-amber-400/30 shadow-sm"
+                          : "text-amber-400/70 hover:bg-amber-400/10 hover:text-amber-300 border border-transparent"
+                        : isActive
+                          ? "bg-white/10 text-white shadow-sm"
+                          : "text-muted-foreground hover:bg-white/5 hover:text-white"
                     )}
                   >
                     <Icon className="w-4 h-4" />

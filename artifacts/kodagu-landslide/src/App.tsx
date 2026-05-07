@@ -9,6 +9,7 @@ import OfficialLogin from "./pages/OfficialLogin";
 import MapPage from "./pages/MapPage";
 import Upload from "./pages/Upload";
 import Alerts from "./pages/Alerts";
+import Broadcast from "./pages/Broadcast";
 import NotFound from "./pages/not-found";
 
 import { AppLayout } from "./components/layout/AppLayout";
@@ -27,6 +28,7 @@ function Router() {
         <Route path="/map" component={MapPage} />
         <Route path="/upload" component={Upload} />
         <Route path="/alerts" component={Alerts} />
+        <Route path="/broadcast" component={Broadcast} />
         <Route component={NotFound} />
       </Switch>
     </AppLayout>
