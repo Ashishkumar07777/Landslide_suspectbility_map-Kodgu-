@@ -374,12 +374,11 @@ router.get("/alerts", async (req, res) => {
     let message = "No significant landslide risk detected. Conditions are stable.";
     const rainfall24h   = isMonsoon ? (Math.random() * 80 + 20) : (Math.random() * 10);
     const rainfall72h   = rainfall24h * (2.5 + Math.random());
-    const soilMoisture  = isMonsoon ? (65 + Math.random() * 25) : (30 + Math.random() * 20);
 
-    if (rainfall24h > 60 || soilMoisture > 85) {
+    if (rainfall24h > 60) {
       alertLevel = "red";
-      message = "DANGER: Extreme landslide risk! Heavy rainfall and saturated soils detected. Evacuate vulnerable areas immediately.";
-    } else if (rainfall24h > 40 || soilMoisture > 75) {
+      message = "DANGER: Extreme landslide risk! Heavy rainfall detected. Evacuate vulnerable areas immediately.";
+    } else if (rainfall24h > 40) {
       alertLevel = "orange";
       message = "WARNING: High landslide risk in Kodagu hills. Avoid travel in hilly terrain. Be ready to evacuate.";
     } else if (rainfall24h > 20 || isMonsoon) {
